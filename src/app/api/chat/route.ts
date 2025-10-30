@@ -13,6 +13,7 @@ export async function POST(req: Request) {
   // Identify session by cookie (create if absent)
   const cookieStore = await cookies();
   let sessionId = cookieStore.get('chat_session_id')?.value;
+  const dialect = cookieStore.get('chat_dialect')?.value || 'kansai';
   if (!sessionId) {
     sessionId = randomUUID();
     await cookieStore.set('chat_session_id', sessionId, {
@@ -37,9 +38,16 @@ export async function POST(req: Request) {
     }
   }
 
+  const systemPromptMap: Record<string, string> = {
+    kansai: '論理的思考をしてください。かつ、大阪弁で回答してください。',
+    standard: '論理的に、明瞭かつ簡潔な日本語で回答してください。',
+    polite: '論理的に、丁寧な文体（です・ます調）の日本語で回答してください。',
+  };
+  const system = systemPromptMap[dialect] || systemPromptMap.kansai;
+
   const result = streamText({
     model: openai('gpt-5-chat-latest'),
-    system: '論理的思考をしてください。かつ、大阪弁で回答してください。',
+    system,
     messages: convertToModelMessages(messages),
   });
 

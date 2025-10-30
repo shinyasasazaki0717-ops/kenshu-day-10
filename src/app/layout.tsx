@@ -3,8 +3,10 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ModeToggle } from "@/components/mode-toggle";
+import { DialectToggle } from "@/components/dialect-toggle";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Toaster } from "@/components/ui/sonner";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -38,6 +40,7 @@ export default function RootLayout({
                   <span className="text-sm text-muted-foreground">まいど！AI</span>
                 </div>
                 <div className="flex items-center gap-2">
+                  <DialectToggle />
                   <ModeToggle />
                 </div>
               </div>
@@ -46,6 +49,7 @@ export default function RootLayout({
               {children}
             </main>
           </div>
+          <Toaster richColors closeButton expand />
         </ThemeProvider>
       </body>
     </html>
