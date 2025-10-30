@@ -1,103 +1,191 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport, UIMessage } from "ai";
+import { useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import remarkBreaks from "remark-breaks";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+
+export default function Page() {
+  const [initialMessages, setInitialMessages] = useState<UIMessage[] | null>(null);
+  const [resetCounter, setResetCounter] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/chat', { method: 'GET' });
+        const data = await res.json();
+        // JSON英語ログ要約: 履歴を取得しました
+        const mapped: UIMessage[] = (data.messages || []).map((m: any, idx: number) => ({
+          id: `hist-${idx}`,
+          role: m.role,
+          parts: [{ type: 'text', text: m.content }],
+        }));
+        if (!cancelled) setInitialMessages(mapped);
+      } catch {
+        if (!cancelled) setInitialMessages([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [resetCounter]);
+
+  async function handleClearHistory() {
+    await fetch('/api/chat', { method: 'DELETE' });
+    // 日本語要約: 履歴を削除しました
+    setResetCounter((x) => x + 1);
+  }
+
+  if (initialMessages === null) {
+    return (
+      <div className="mx-auto max-w-3xl w-full px-4 py-6">
+        <Card className="min-h-[70vh] flex items-center justify-center">
+          <CardContent>読み込み中…</CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+    <ChatInner key={resetCounter} initialMessages={initialMessages} onClear={handleClearHistory} />
+  );
+}
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+function ChatInner({ initialMessages, onClear }: { initialMessages: UIMessage[]; onClear: () => void; }) {
+  const { messages, sendMessage, status } = useChat({
+    transport: new DefaultChatTransport({ api: "/api/chat" }),
+    initialMessages,
+  });
+  const [input, setInput] = useState("");
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (bottomRef.current) {
+      bottomRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+  }, [messages.length]);
+
+  return (
+    <div className="mx-auto max-w-3xl w-full px-4 py-6">
+      <Card className="min-h-[70vh] flex flex-col">
+        <CardHeader className="border-b">
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle>まいど！なんでも聞いてや！</CardTitle>
+              <CardDescription>遠慮せんと、思ったことそのまま打ってみ。ほな、こっちでええ感じに返すわ〜</CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge variant="secondary">関西弁モード</Badge>
+              <Button variant="outline" onClick={onClear}>履歴クリア</Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="py-4 flex-1 flex flex-col">
+          <ScrollArea className="flex-1">
+            <div ref={scrollRef} className="space-y-4 px-1 py-1">
+              {messages.map((message) => {
+                const isUser = message.role === "user";
+                return (
+                  <div
+                    key={message.id}
+                    className={
+                      isUser
+                        ? "flex items-end justify-end gap-2"
+                        : "flex items-end justify-start gap-2"
+                    }
+                  >
+                    {!isUser && (
+                      <Avatar className="size-8">
+                        <AvatarFallback>わ</AvatarFallback>
+                      </Avatar>
+                    )}
+                    <div className="grid gap-1 max-w-[80%]">
+                      <div
+                        className={
+                          isUser
+                            ? "self-end text-[10px] text-muted-foreground"
+                            : "self-start text-[10px] text-muted-foreground"
+                        }
+                      >
+                        {isUser ? "あんさん（ユーザー）" : "わて（AI）"}
+                      </div>
+                      <div
+                        className={
+                          isUser
+                            ? "bg-secondary text-secondary-foreground rounded-2xl rounded-br-sm px-3 py-2 shadow-sm"
+                            : "bg-primary text-primary-foreground rounded-2xl rounded-bl-sm px-3 py-2 shadow-sm"
+                        }
+                      >
+                        {message.parts.map((part, index) => {
+                          if (part.type !== "text") return null;
+                          if (isUser) {
+                            return (
+                              <span key={index} className="whitespace-pre-wrap break-words">
+                                {part.text}
+                              </span>
+                            );
+                          }
+                          return (
+                            <div key={index} className="whitespace-pre-wrap break-words space-y-2">
+                              <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>
+                                {part.text}
+                              </ReactMarkdown>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    {isUser && (
+                      <Avatar className="size-8">
+                        <AvatarFallback>あ</AvatarFallback>
+                      </Avatar>
+                    )}
+                  </div>
+                );
+              })}
+              {messages.length === 0 && (
+                <div className="text-center text-sm text-muted-foreground py-12">
+                  まずは「今日の晩めし何がええ？」とか聞いてみぃや。まいど〜
+                </div>
+              )}
+              <div ref={bottomRef} />
+            </div>
+          </ScrollArea>
+
+          <form
+            className="mt-3 flex items-end gap-2 sticky bottom-0 bg-background/60 backdrop-blur supports-[backdrop-filter]:bg-background/40 pt-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (input.trim()) {
+                sendMessage({ text: input });
+                setInput("");
+              }
+            }}
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
+            <Textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              disabled={status !== "ready"}
+              placeholder="なんでも書いてや〜"
+              rows={2}
             />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
-        </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+            <Button type="submit" disabled={status !== "ready"} className="self-stretch">
+              送信やで
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 }
